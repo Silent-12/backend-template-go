@@ -15,6 +15,7 @@ import (
 
 	"backend-template-go/internal/config"
 	"backend-template-go/internal/middleware"
+	_ "backend-template-go/internal/packed"
 )
 
 // docsCSP 仅允许同源 UI、Schema Worker 和带 nonce 的初始化脚本。

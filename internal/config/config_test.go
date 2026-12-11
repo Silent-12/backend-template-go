@@ -319,9 +319,9 @@ func TestConfigPathsFollowAPIPrefix(t *testing.T) {
 		liveness  string
 		readiness string
 	}{
-		{"empty prefix", "", "", "/doc.html", "/api-json", "/livez", "/readyz"},
-		{"default prefix", "backend", "/backend", "/backend/doc.html", "/backend/api-json", "/backend/livez", "/backend/readyz"},
-		{"nested prefix", "api/v1", "/api/v1", "/api/v1/doc.html", "/api/v1/api-json", "/api/v1/livez", "/api/v1/readyz"},
+		{"empty prefix", "", "", "/doc.html", "/api-json", "/v1/livez", "/v1/readyz"},
+		{"default prefix", "backend", "/backend", "/backend/doc.html", "/backend/api-json", "/backend/v1/livez", "/backend/v1/readyz"},
+		{"nested prefix", "services/example", "/services/example", "/services/example/doc.html", "/services/example/api-json", "/services/example/v1/livez", "/services/example/v1/readyz"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			c := Config{APIPrefix: tc.prefix}

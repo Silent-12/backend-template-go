@@ -14,8 +14,16 @@ try {
     $root = (Get-Location).Path
     # Generated code is excluded from import-style and GoDoc checks but still compiled and tested.
     $goFiles = @(Get-Item main.go) + @(Get-ChildItem -Path api,internal,hack -Recurse -Filter *.go)
-    $scannedFiles = @($goFiles | Where-Object {
-        $_.FullName -notmatch '[\\/]internal[\\/](dao|model[\\/](do|entity))[\\/]'
+    $generatedFiles = [System.Collections.Generic.List[System.IO.FileInfo]]::new()
+    $scannedFiles = @(foreach ($file in $goFiles) {
+        if ($file.FullName -match '[\\/]internal[\\/](dao|model[\\/](do|entity))[\\/]') {
+            continue
+        }
+        if (Select-String -LiteralPath $file.FullName -Pattern '^// Code generated .* DO NOT EDIT\.$' -Quiet) {
+            $generatedFiles.Add($file)
+        } else {
+            $file
+        }
     })
     $sourceFiles = @($scannedFiles | ForEach-Object { $_.FullName })
     $unformatted = & $goimports -l -local $moduleName @sourceFiles
@@ -33,7 +41,7 @@ try {
     Write-Host "lint files: $lintCount (test files excluded: $($testFiles.Count))"
     $reviveArgs = @('-config', 'hack/revive.toml',
         '-exclude', './internal/dao/...', '-exclude', './internal/model/do/...', '-exclude', './internal/model/entity/...')
-    foreach ($file in $testFiles) {
+    foreach ($file in ($testFiles + $generatedFiles.ToArray())) {
         $reviveArgs += @('-exclude', $file.FullName.Substring($root.Length + 1))
     }
     & $revive @reviveArgs ./...

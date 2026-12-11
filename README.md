@@ -17,7 +17,7 @@
 | 统一响应与错误 | `code` / `message` / `data` / `timestamp` / `traceId`，HTTP 状态码与业务码一致 |
 | 参数校验 | 路径、查询、Body 标量类型检查，请求体上限 2 MiB |
 | 在线接口文档 | Knife4x Go v0.9.2 内嵌，无需 Node / CDN，可在线调试 |
-| 健康探针 | `/livez`、`/readyz`，就绪探针并行检查已启用依赖 |
+| 健康探针 | `/<API_PREFIX>/v1/livez`、`/<API_PREFIX>/v1/readyz`，就绪探针并行检查已启用依赖 |
 | 请求追踪 | 服务端生成追踪号，拒绝入站 `traceparent` / `tracestate`，出站自动透传 |
 | 访问日志 | 有界异步队列写入 `access_logs`，不阻塞业务请求 |
 | 外部 HTTP | 统一 Resty v2.17.2 客户端工厂与 Registry 生命周期管理 |
@@ -44,10 +44,10 @@ go run .
 | 健康接口 | `http://localhost:3000/backend/v1/health` |
 | 接口文档 | `http://localhost:3000/backend/doc.html` |
 | OpenAPI JSON | `http://localhost:3000/backend/api-json` |
-| 存活探针 | `http://localhost:3000/backend/livez` |
-| 就绪探针 | `http://localhost:3000/backend/readyz` |
+| 存活探针 | `http://localhost:3000/backend/v1/livez` |
+| 就绪探针 | `http://localhost:3000/backend/v1/readyz` |
 
-文档由 GoFrame 生成 OpenAPI 3 JSON，Knife4x 提供模型浏览与在线调试；UI、动态分块与 Schema Worker 均随 Go module 内嵌到二进制。页面 CSP 仅允许同源资源、Worker 和调试请求，内联初始化脚本使用每次请求生成的 nonce。
+应用接口通过 GoFrame 类型化路由生成 OpenAPI 3 JSON，Knife4j 展示用途、字段、状态码和完整响应示例。应用接口默认使用 `/<API_PREFIX>/v1`，空前缀时使用 `/v1`。文档页面、OpenAPI JSON 和界面资源沿用文档入口路径。UI、动态分块与 Schema Worker 随 Go module 内嵌到二进制。页面 CSP 仅允许同源资源、Worker 和调试请求，内联初始化脚本使用每次请求生成的 nonce。
 
 > 项目没有内置账户、JWT 或 RBAC。业务接口正式对外开放前，应接入业务认证与权限控制。Knife4x 会在浏览器保存调试设置及授权信息，共用电脑使用后应在界面清理本地数据。
 
@@ -118,17 +118,19 @@ hack/quality/               Resty / 分层 / 常见 ORM 写入约定检查
 | `GET {前缀}/v1/example/logs?page=1&pageSize=20` | MySQL 已启用且已执行 V2 迁移 | 503 |
 | `GET {前缀}/v1/example/upstream` | `EXAMPLE_UPSTREAM_ORIGIN` 已配置 | 501 |
 
-示例路由暂放模块根目录（`/v1/example/...`）；派生服务应按实际端别迁移到 `/v1/admin/...` 或 `/v1/user/...`，并把 `EXAMPLE_UPSTREAM_ORIGIN` 换成自己的可信上游。删除示例模块时，移除上述四个目录、`Build` 与 `registerBusinessRoutes` 中的示例装配、`EXAMPLE_UPSTREAM_ORIGIN` 配置项及配置表对应行。
+示例路由暂放模块根目录（`/v1/example/...`）；派生服务应按实际端别迁移到 `/v1/admin/...` 或 `/v1/user/...`，并把 `EXAMPLE_UPSTREAM_ORIGIN` 换成自己的可信上游。删除示例模块时，移除上述四层的示例目录（包括 `api/example` 下的生成接口）、`Build` 与 `registerAPIRoutes` 中的示例装配和接口断言，以及 `EXAMPLE_UPSTREAM_ORIGIN` 配置和对应的接口示例，再验证生成的文档。
 
 ### 新增业务模块
 
 以下顺序以上一节 `example` 模块为可运行参照：
 
-1. 在 `api/<module>/v1` 定义请求 / 响应 DTO 与 `g.Meta` 路由信息。
-2. 在 `internal/controller` 做协议适配，在 `internal/service` 实现业务规则。
-3. 在 `internal/repository` 完成持久化，并在 `internal/server/server.go` 注册路由。
+1. 在 `api/<module>/v1` 定义请求 / 响应 DTO、`g.Meta` 路由信息、接口及字段说明。用 `resEg` 指定完整成功示例，用 GoFrame 的 `EnhanceResponseStatus` 补充可预期的失败响应和示例。
+2. 运行 `./bin/tools/gf.exe gen ctrl`（Linux / macOS 使用 `./bin/tools/gf gen ctrl`），生成 API 接口和缺失的控制器骨架。手写控制器应保留生成器能识别的具名 Req / Res 方法签名和构造函数注入。
+3. 在 `internal/controller` 做协议适配，在 `internal/service` 实现业务规则，在 `internal/repository` 完成持久化。将控制器绑定到统一版本分组，并验证生成接口、运行时响应和 Knife4j 文档。
 
 后台接口使用 `/v1/admin/...`，用户端使用 `/v1/user/...`；跨端复用的领域逻辑放 `shared`。全局前缀来自 `API_PREFIX`（默认 `backend`），破坏性变更请新建 `v2`。
+
+响应示例源文件位于 `manifest/openapi/examples`。修改后在仓库根目录运行 `./bin/tools/gf.exe pack manifest/openapi/examples internal/packed/openapi.go -n packed -p openapi/examples`（Linux / macOS 使用 `./bin/tools/gf`），示例会随二进制发布。
 
 文件上传由业务侧按实际需求实现，统一上传到 OSS；模板不提供本地上传目录、路径写入、静态文件托管或 OSS 上传接口。
 
@@ -315,7 +317,9 @@ upstream := NewUpstream(client)
 
 ## 🚢 部署
 
-生产设置 `APP_ENV=production`；文档强制关闭，健康业务接口只返回存活状态。非生产健康接口额外提供运行时长和 Go 堆内存诊断。`/readyz` 并行探测启用的依赖，不可用时返回 503；`/livez` 独立反映进程存活。
+生产设置 `APP_ENV=production`；文档强制关闭，健康业务接口只返回存活状态。非生产健康接口额外提供运行时长和 Go 堆内存诊断。`/<API_PREFIX>/v1/readyz` 并行探测启用的依赖，正常时返回 HTTP 200 和 `{"status":"ok"}`，依赖不可用时返回 HTTP 503 和 `{"status":"unavailable"}`。`/<API_PREFIX>/v1/livez` 只检查进程存活，返回 HTTP 200 和 `{"status":"ok"}`。
+
+从旧模板升级时，把 Docker、编排平台和外部监控中的探针同步切换到带 `/v1` 的新路径，并在切流前验证 200 与就绪失败时的 503。回滚时一并恢复上一版探针地址。
 
 生产跨域来源通过 `CORS_ORIGINS` 明确配置，留空表示不提供跨域许可。模板不处理 HTTPS 证书，生产通常由入口代理终止 TLS。
 

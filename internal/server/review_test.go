@@ -323,11 +323,11 @@ func TestReadinessFailureAndDependencyConfiguration(t *testing.T) {
 		t.Fatal(err)
 	}
 	base := startApp(t, app)
-	res, body := request(t, "GET", base+"/backend/readyz", "")
+	res, body := request(t, "GET", base+c.ReadinessPath(), "")
 	if res.StatusCode != 503 || string(body) != `{"status":"unavailable"}` {
 		t.Fatalf("bad failed readiness: %d %s", res.StatusCode, body)
 	}
-	res, body = request(t, "GET", base+"/backend/livez", "")
+	res, body = request(t, "GET", base+c.LivenessPath(), "")
 	if res.StatusCode != 200 || string(body) != `{"status":"ok"}` {
 		t.Fatalf("dependency failure broke liveness: %d %s", res.StatusCode, body)
 	}

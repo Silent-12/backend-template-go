@@ -14,7 +14,7 @@
 
 - 基础栈为 GoFrame v2、MySQL、Redis、Resty v2；使用 Go Modules。依赖固定在 `go.mod` / `go.sum`，开发工具固定在 `hack/install-tools.ps1` 和 `hack/check.sh`。不得为了工具随意提高服务最低 Go 版本。
 - 分层为 `api → internal/controller → internal/service → internal/repository`。业务逻辑直接实现于 `service`，不新建 `logic` 或通过 init 注册的全局业务单例。
-- `api/<module>/v1` 定义传输协议和 OpenAPI 元数据；Controller 只做协议适配；Service 维护业务规则和事务边界；Repository 使用注入的数据库连接完成持久化。
+- `api/<module>/v1` 定义传输协议和 OpenAPI 元数据，使用 GoFrame 生成 API 接口和缺失的控制器骨架；Controller 只做协议适配；Service 维护业务规则和事务边界；Repository 使用注入的数据库连接完成持久化。
 - 事务边界由 Service 通过注入的 `Transactor` 拥有，Repository 只复用 ctx 中的事务，不自行开启事务。
 - `internal/dao`、`internal/model/do`、`internal/model/entity` 由 `gf gen dao` 维护。禁止手工伪造生成文件或修改 `DO NOT EDIT` 内容；需要扩展时在 Repository 中组合生成的表 / 列元数据和注入连接。
 - 数据库连接由 `infrastructure.Resources` 统一创建、注入和关闭。当前生成 DAO 的默认 `g.DB()` 单例入口未作为运行时连接来源，业务应使用 Repository，避免引入另一份数据库配置。
@@ -60,12 +60,14 @@
 
 # API 契约与安全
 
-- 全局前缀来自 `API_PREFIX`，默认为 `backend`；业务路由显式注册 `v1`，破坏性变更新建 `v2`。后台使用 `/v1/admin/...`，用户端使用 `/v1/user/...`。
-- 标准业务接口声明 `g.Meta` 的 path、method、tags、summary，并使用独立 Req / Res。路径资源编号不能被同名 query / body 参数覆盖；校验原始类型、范围、长度和枚举。
+- 全局前缀来自 `API_PREFIX`，默认为 `backend`。所有应用接口（包括探针、回调和 Webhook）默认注册在 `/<API_PREFIX>/v1` 分组下，空前缀省略该段，破坏性变更新建 `v2`。后台和用户端在版本分组下分别使用 `/admin/...` 和 `/user/...`。任何需要脱离前缀或版本分组的接口须事先说明原因并取得用户确认。
+- 所有应用接口使用 GoFrame 类型化路由，使用独立 Req / Res 并通过 `g.Meta` 声明 path、method、tags、summary。使用仓库固定版本的 `gf gen ctrl` 生成 API 接口和缺失的控制器骨架，按项目分层完善骨架，并在编译期检查控制器实现生成接口。禁止手改 `DO NOT EDIT` 文件。采用原始 Handler、手工拼装 OpenAPI 或其他方式生成接口及文档前，须说明原因并取得用户确认。
+- 启用文档时，所有应用接口都由 GoFrame 生成 OpenAPI 并在 Knife4j 展示，提供接口用途、请求与响应字段、参数约束、实际 HTTP 状态和可用的响应示例。说明正常结果和有明确协议语义的失败结果，示例使用虚构数据。Knife4j 页面、OpenAPI JSON 和文档资源属于文档设施，不参与应用路由版本分组。
+- 路径资源编号不能被同名 query / body 参数覆盖；校验原始类型、范围、长度和枚举。
 - 业务 JSON 响应统一包含 `code`、`message`、`data`、`timestamp`、`traceId`，code 与实际 HTTP 状态一致；写操作成功返回 `data: null`。
 - 页码分页使用 `{ list, pagination: { page, pageSize, total, totalPages } }`，空列表为 `[]`。限制页容量和查询范围；导出条件使用独立模型，不复用分页 DTO。
 - 响应字段最小化；对外使用 UUID / 稳定业务编号，不暴露自增主键、内部状态、审计字段或敏感信息。删除对外接口 / 字段属于兼容性变更，须保留版本或明确处理调用方。
-- 探针、文件、SSE、Webhook 和 204 / 304 遵循各自协议。尚未提交的流或下载发生错误时也必须脱敏，已提交响应不得再次写 JSON。
+- 探针、文件、SSE、Webhook 和 204 / 304 按接口适配各自协议，GoFrame 生成的状态码、内容类型、字段和示例须与实际响应一致。尚未提交的流或下载发生错误时也必须脱敏，已提交响应不得再次写 JSON。
 - 生产关闭接口文档，CORS 使用明确来源白名单；代理地址只信任配置的 CIDR。管理端接口仍需业务鉴权，路径前缀不能代替权限校验。
 - 文件上传由业务侧自行实现，统一上传 OSS；模板不提供本地上传目录、相对 / 绝对路径写入或静态文件托管。
 
@@ -88,7 +90,7 @@
 - 生成工具只连接明确授权的独立开发 / 测试库；不为生成代码连接业务生产库。首次建库按全部迁移初始化后执行 `gf gen dao`，生成文件与手写代码分开检查。
 - 先安装固定版本工具：Windows 使用 `./hack/install-tools.ps1`，安装成功后自动启用当前仓库 Git Hooks。完成 Go 修改后执行 `./hack/check.ps1` 或 `sh ./hack/check.sh`，检查 goimports、Revive、模板约定、go vet、go test 和构建。
 - 生成文件排除手写 GoDoc / 导入风格检查，但必须参与编译和必要测试。检查脚本只报告问题，不自动修改用户代码或暂存区。
-- 为外部调用、输入校验、事务、时间精度和并发行为保留有意义的回归测试，不为纯排版或可逆简单改动机械新增测试。并发改动按需运行竞态检查。
+- 为外部调用、输入校验、事务、时间精度和并发行为保留有意义的回归测试，不为纯排版或可逆简单改动机械新增测试。接口变更须检查实际注册路径和 Knife4j 使用的 OpenAPI，验证覆盖范围、字段、状态及响应示例。并发改动按需运行竞态检查。
 - Windows 如不能执行临时目录中的竞态程序，可使用 `go test -c -race -o bin/<包名>-race.test.exe ./internal/<包名>` 后运行该测试程序；不得绕过系统安全设置。
 - 实连集成测试只操作专用测试实例；默认测试不得依赖生产数据库、Redis 或真实第三方服务。明确区分模拟验证、实际进程验证、实连验证和未验证项目。
 - 安装脚本通过 `git config --local core.hooksPath .githooks` 启用 Git Hooks，只修改当前仓库配置，不修改全局 Git 配置。需要提交时使用单行中文 Conventional Commit 标题，例如 `refactor(template): 统一服务分层与外部请求规范`。

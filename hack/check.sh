@@ -30,7 +30,24 @@ fi
 
 module_name="$(go list -m)"
 # Generated code is excluded from import-style and GoDoc checks but still compiled and tested.
-source_files="main.go $(find api internal hack -name '*.go' ! -path 'internal/dao/*' ! -path 'internal/model/do/*' ! -path 'internal/model/entity/*')"
+source_files=""
+excluded_files=""
+test_count=0
+lint_count=0
+for source_file in main.go $(find api internal hack -name '*.go' ! -path 'internal/dao/*' ! -path 'internal/model/do/*' ! -path 'internal/model/entity/*'); do
+  if grep -q '^// Code generated .* DO NOT EDIT\.$' "$source_file"; then
+    excluded_files="$excluded_files $source_file"
+    continue
+  fi
+  source_files="$source_files $source_file"
+  case "$source_file" in
+    *_test.go)
+      excluded_files="$excluded_files $source_file"
+      test_count=$((test_count + 1))
+      ;;
+    *) lint_count=$((lint_count + 1)) ;;
+  esac
+done
 unformatted="$("$goimports" -l -local "$module_name" $source_files)"
 if [ -n "$unformatted" ]; then
   printf 'Run goimports on:\n%s\n' "$unformatted" >&2
@@ -43,11 +60,6 @@ fi
 # -exclude rather than as positional arguments: a bare file argument is treated as
 # its own single-file package, which turns package-comments into a false positive
 # for every file that has no package doc of its own.
-scanned_files="main.go $(find api internal hack -name '*.go' ! -path 'internal/dao/*' ! -path 'internal/model/do/*' ! -path 'internal/model/entity/*')"
-test_files="$(find api internal hack -name '*_test.go' ! -path 'internal/dao/*' ! -path 'internal/model/do/*' ! -path 'internal/model/entity/*')"
-test_count="$(printf '%s' "$test_files" | wc -w | tr -d ' ')"
-lint_count="$(printf '%s' "$scanned_files" | wc -w | tr -d ' ')"
-lint_count=$((lint_count - test_count))
 if [ "$lint_count" -eq 0 ]; then
   echo 'No Go files left to lint; the file list is broken.' >&2
   exit 1
@@ -55,8 +67,8 @@ fi
 echo "lint files: $lint_count (test files excluded: $test_count)"
 set -- -config hack/revive.toml \
   -exclude './internal/dao/...' -exclude './internal/model/do/...' -exclude './internal/model/entity/...'
-for test_file in $test_files; do
-  set -- "$@" -exclude "$test_file"
+for excluded_file in $excluded_files; do
+  set -- "$@" -exclude "$excluded_file"
 done
 set -- "$@" ./...
 "$revive" "$@"

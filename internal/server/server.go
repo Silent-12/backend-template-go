@@ -14,6 +14,8 @@ import (
 	"github.com/gogf/gf/v2/net/ghttp"
 	"github.com/google/uuid"
 
+	exampleapi "backend-template-go/api/example"
+	healthapi "backend-template-go/api/health"
 	"backend-template-go/internal/accesslog"
 	"backend-template-go/internal/config"
 	examplecontroller "backend-template-go/internal/controller/example"
@@ -29,6 +31,12 @@ import (
 const (
 	headerTraceparent = "traceparent"
 	headerTracestate  = "tracestate"
+)
+
+// 控制器通过构造函数注入依赖，并在编译期检查是否实现 GoFrame 生成的 API 接口。
+var (
+	_ exampleapi.IExampleV1 = (*examplecontroller.Controller)(nil)
+	_ healthapi.IHealthV1   = (*health.Controller)(nil)
 )
 
 // New 初始化配置启用的外部资源并组装 HTTP 应用，不开始监听。
@@ -113,8 +121,7 @@ func Build(c config.Config, resources *infrastructure.Resources) (*App, error) {
 		middleware.HandlerResponse,
 		middleware.ParameterTypes,
 	)
-	registerBusinessRoutes(s, c, resources, exampleCtrl)
-	registerProbes(s, c, resources)
+	registerAPIRoutes(s, c, resources, exampleCtrl)
 	return app, nil
 }
 
@@ -139,30 +146,11 @@ func checkResourceSwitches(c config.Config, resources *infrastructure.Resources)
 	return nil
 }
 
-// registerBusinessRoutes 在应用前缀下注册 v1 健康接口和示例模块接口。
+// registerAPIRoutes 在统一的 v1 分组下注册健康接口、探针和示例模块接口。
 // exampleCtrl 由 Build 完成四层依赖装配后传入，路由注册本身不创建连接。
-func registerBusinessRoutes(s *ghttp.Server, c config.Config, resources *infrastructure.Resources, exampleCtrl *examplecontroller.Controller) {
-	s.Group(c.BasePath()+"/v1", func(group *ghttp.RouterGroup) {
+func registerAPIRoutes(s *ghttp.Server, c config.Config, resources *infrastructure.Resources, exampleCtrl *examplecontroller.Controller) {
+	s.Group(c.V1Path(), func(group *ghttp.RouterGroup) {
 		group.Bind(health.New(resources, c.IsProduction()), exampleCtrl)
-	})
-}
-
-// registerProbes 注册不经过业务响应包装的存活和就绪探针。
-// 存活探针返回 ok；就绪探针等待依赖状态，任何启用依赖为 down 时返回安全的 503 响应。
-// 响应体是探针协议自身的固定值，不使用业务 JSON 包装，也不复用依赖健康状态枚举。
-func registerProbes(s *ghttp.Server, c config.Config, resources *infrastructure.Resources) {
-	s.BindHandler("GET:"+c.LivenessPath(), func(r *ghttp.Request) {
-		r.Response.WriteJson(map[string]string{"status": "ok"})
-	})
-	s.BindHandler("GET:"+c.ReadinessPath(), func(r *ghttp.Request) {
-		for _, status := range resources.Health(r.Context()) {
-			if status == infrastructure.StatusDown {
-				r.Response.WriteHeader(http.StatusServiceUnavailable)
-				r.Response.WriteJson(map[string]string{"status": "unavailable"})
-				return
-			}
-		}
-		r.Response.WriteJson(map[string]string{"status": "ok"})
 	})
 }
 

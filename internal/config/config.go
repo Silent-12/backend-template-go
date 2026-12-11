@@ -369,6 +369,11 @@ func (c Config) BasePath() string {
 	return "/" + c.APIPrefix
 }
 
+// V1Path 返回应用 v1 路由组的前缀，API_PREFIX 为空时仅保留 /v1。
+func (c Config) V1Path() string {
+	return c.BasePath() + "/v1"
+}
+
 // DocsPath 返回接口文档页面的完整路径，包含 API 前缀但不包含监听地址。
 func (c Config) DocsPath() string {
 	return c.BasePath() + "/" + DocsPageSegment
@@ -410,10 +415,10 @@ func (c Config) OpenAPIPath() string {
 
 // LivenessPath 返回存活探针路径，仅表示进程可响应，不检查外部依赖。
 func (c Config) LivenessPath() string {
-	return c.BasePath() + "/" + LivenessSegment
+	return c.V1Path() + "/" + LivenessSegment
 }
 
 // ReadinessPath 返回就绪探针路径，调用方需在依赖不可用时返回 503。
 func (c Config) ReadinessPath() string {
-	return c.BasePath() + "/" + ReadinessSegment
+	return c.V1Path() + "/" + ReadinessSegment
 }

@@ -1,0 +1,9 @@
+{
+  "reachable": {
+    "code": 200,
+    "message": "查询成功",
+    "data": { "statusCode": 200 },
+    "timestamp": 1796947200000,
+    "traceId": "0123456789abcdef0123456789abcdef"
+  }
+}

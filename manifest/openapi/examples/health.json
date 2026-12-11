@@ -1,0 +1,21 @@
+{
+  "nonProduction": {
+    "code": 200,
+    "message": "查询成功",
+    "data": {
+      "status": "ok",
+      "uptimeSeconds": 3600,
+      "services": { "mysql": "disabled", "redis": "disabled" },
+      "memoryUsage": { "heapAllocBytes": 1048576, "sysBytes": 8388608 }
+    },
+    "timestamp": 1796947200000,
+    "traceId": "0123456789abcdef0123456789abcdef"
+  },
+  "production": {
+    "code": 200,
+    "message": "查询成功",
+    "data": { "status": "ok" },
+    "timestamp": 1796947200000,
+    "traceId": "0123456789abcdef0123456789abcdef"
+  }
+}

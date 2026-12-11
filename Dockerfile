@@ -23,8 +23,8 @@ USER app
 # API_PREFIX mirrors the in-process default and is consumed by the health check below.
 ENV APP_ENV=production PORT=3000 HOST=0.0.0.0 API_PREFIX=backend
 EXPOSE 3000
-# Probe the unauthenticated liveness endpoint. A derived service that removes the
-# API prefix must adjust this URL, because an empty prefix yields a doubled slash.
+# Normalize the path prefix before probing the versioned liveness endpoint.
 HEALTHCHECK --interval=15s --timeout=3s --start-period=5s --retries=3 \
-  CMD wget -q -O /dev/null "http://127.0.0.1:${PORT}/${API_PREFIX}/livez" || exit 1
+  CMD prefix="$(printf '%s' "$API_PREFIX" | sed 's|^[[:space:]/]*||;s|[[:space:]/]*$||')" && \
+      wget -q -O /dev/null "http://127.0.0.1:${PORT}/${prefix:+$prefix/}v1/livez" || exit 1
 ENTRYPOINT ["./backend-template-go"]

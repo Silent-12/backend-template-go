@@ -126,8 +126,8 @@ func TestHTTPContract(t *testing.T) {
 		t.Fatal("runtime memory diagnostics are missing")
 	}
 	envelope(t, "GET", base+"/backend/v1/missing", "", 404)
-	for _, probe := range []string{"livez", "readyz"} {
-		res, data := request(t, "GET", base+"/backend/"+probe, "")
+	for _, path := range []string{c.LivenessPath(), c.ReadinessPath()} {
+		res, data := request(t, "GET", base+path, "")
 		if res.StatusCode != 200 || string(data) != `{"status":"ok"}` {
 			t.Fatalf("bad probe: %d %s", res.StatusCode, data)
 		}
@@ -181,6 +181,12 @@ func TestDocsAndProduction(t *testing.T) {
 	result := envelope(t, "GET", prodBase+"/backend/v1/health", "", 200)
 	if len(result["data"].(map[string]any)) != 1 {
 		t.Fatalf("production health leaks details: %v", result)
+	}
+	for _, path := range []string{prod.LivenessPath(), prod.ReadinessPath()} {
+		res, body := request(t, http.MethodGet, prodBase+path, "")
+		if res.StatusCode != http.StatusOK || string(body) != `{"status":"ok"}` {
+			t.Fatalf("bad production probe %s: %d %s", path, res.StatusCode, body)
+		}
 	}
 	envelope(t, "GET", prodBase+"/backend/api-json", "", 404)
 	envelope(t, "GET", prodBase+"/backend/doc.html", "", 404)

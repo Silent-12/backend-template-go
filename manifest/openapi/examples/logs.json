@@ -1,0 +1,31 @@
+{
+  "page": {
+    "code": 200,
+    "message": "查询成功",
+    "data": {
+      "list": [
+        {
+          "traceId": "abcdef0123456789abcdef0123456789",
+          "method": "GET",
+          "path": "/backend/v1/health",
+          "statusCode": 200,
+          "durationMs": 12,
+          "createdAt": 1796947200000
+        }
+      ],
+      "pagination": { "page": 1, "pageSize": 20, "total": 1, "totalPages": 1 }
+    },
+    "timestamp": 1796947200000,
+    "traceId": "0123456789abcdef0123456789abcdef"
+  },
+  "empty": {
+    "code": 200,
+    "message": "查询成功",
+    "data": {
+      "list": [],
+      "pagination": { "page": 1, "pageSize": 20, "total": 0, "totalPages": 0 }
+    },
+    "timestamp": 1796947200000,
+    "traceId": "0123456789abcdef0123456789abcdef"
+  }
+}

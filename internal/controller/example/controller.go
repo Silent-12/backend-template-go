@@ -26,8 +26,8 @@ func New(service Service) *Controller {
 	return &Controller{service: service}
 }
 
-// ListLogs 查询访问日志并组装标准页码分页响应，空列表返回空数组。
-func (c *Controller) ListLogs(ctx context.Context, req *v1.ListLogsReq) (*v1.ListLogsRes, error) {
+// ListLogs 分页查询访问日志并组装标准分页响应，空列表返回空数组。
+func (c *Controller) ListLogs(ctx context.Context, req *v1.ListLogsReq) (res *v1.ListLogsRes, err error) {
 	total, entries, err := c.service.ListLogs(ctx, req.Page, req.PageSize)
 	if err != nil {
 		return nil, err
@@ -58,8 +58,8 @@ func (c *Controller) ListLogs(ctx context.Context, req *v1.ListLogsReq) (*v1.Lis
 	}, nil
 }
 
-// ProbeUpstream 返回示例上游响应状态，失败由统一响应中间件映射为安全提示。
-func (c *Controller) ProbeUpstream(ctx context.Context, _ *v1.ProbeUpstreamReq) (*v1.ProbeUpstreamRes, error) {
+// ProbeUpstream 探测示例上游可达性，失败由统一响应中间件映射为安全提示。
+func (c *Controller) ProbeUpstream(ctx context.Context, _ *v1.ProbeUpstreamReq) (res *v1.ProbeUpstreamRes, err error) {
 	status, err := c.service.ProbeUpstream(ctx)
 	if err != nil {
 		return nil, err
