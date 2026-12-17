@@ -84,6 +84,7 @@ type errorRes struct {
 	TraceID   string  `json:"traceId" dc:"与 X-Trace-Id 一致的请求追踪编号"`
 }
 
+// errorResponse 为指定 HTTP 状态生成统一错误响应的 OpenAPI 定义及示例。
 func errorResponse(status int, message string) goai.EnhancedStatusType {
 	return goai.EnhancedStatusType{
 		Response: errorRes{},

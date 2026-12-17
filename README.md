@@ -32,7 +32,7 @@
 在项目根目录使用 PowerShell：
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 go mod download
 go run .
 ```
@@ -169,7 +169,9 @@ err := tx.Transaction(ctx, func(ctx context.Context) error {
 
 ### 配置项
 
-`.env.example` 中的键与下表一致（`DB_DATABASE` 以注释形式保留，必须由派生服务自行填写）。默认值以 `internal/config` 代码为准；修改配置必须同步默认值、`internal/config` 校验、`.env.example` 与本表。
+项目配置文件（包括 `.env`、`.env.*` 和生成工具配置）统一纳入 Git 版本管理。仓库读者可以查看提交历史中的凭据，请限制仓库访问权限。各环境独立维护配置值，保留已有账号和凭据原值。
+
+`.env.example` 中的键与下表一致（`DB_DATABASE` 以注释形式保留，必须由派生服务自行填写）。默认值以 `internal/config` 代码为准；修改配置必须同步默认值、`internal/config` 校验、`.env`、`.env.example`、受影响的环境文件与本表。
 
 | 键名 | 默认值 | 说明 | 生效条件 |
 | --- | --- | --- | --- |
@@ -345,7 +347,7 @@ go build -trimpath -o bin/backend-template-go .
 Remove-Item Env:GOOS,Env:GOARCH,Env:CGO_ENABLED
 ```
 
-部署时同时提供 `manifest/config/config.yaml`，给运行用户 `logs` 写权限；通过运行环境或未纳入版本管理的 `.env` 提供凭据。也可 `docker build -t backend-template-go .`，运行镜像安装 CA 证书与时区数据、以普通用户 `app` 启动，并默认 `APP_ENV=production`。
+部署时同时提供 `manifest/config/config.yaml`，给运行用户 `logs` 写权限；通过运行环境或工作目录中的 `.env` 提供凭据。也可 `docker build -t backend-template-go .`，运行镜像安装 CA 证书与时区数据、以普通用户 `app` 启动，并默认 `APP_ENV=production`。Docker 构建上下文排除 `.env` 和 `.env.*`，容器运行时单独提供配置。
 
 反向代理需同时转发 API 前缀下的 `/assets/`、`/knife4j-next-*.svg`、`/oauth2-redirect.html` 与 `/vite.svg`，这些路径保留给内嵌文档。
 
@@ -387,7 +389,7 @@ docker compose -f manifest/docker/compose.test.yaml down
 
 ### 生成数据库模型
 
-`hack/config.yaml` 维护生成规则，不含数据库凭据。先在独立开发库执行迁移，将生成配置复制到未提交的 `hack/config.local.yaml`，设置 `gfcli.gen.dao[0].link`，再执行：
+`hack/config.yaml` 维护生成规则。先在独立开发库执行迁移。若 `hack/config.local.yaml` 不存在，从 `hack/config.yaml` 复制创建并纳入版本管理。核对 `gfcli.gen.dao[0].link` 指向该开发库后执行：
 
 ```powershell
 ./bin/tools/gf.exe gen dao '--gf.gcfg.file=hack/config.local.yaml'

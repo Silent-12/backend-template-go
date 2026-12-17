@@ -46,10 +46,12 @@ try {
     }
     & $revive @reviveArgs ./...
     if ($LASTEXITCODE -ne 0) { throw 'Revive reported naming, GoDoc or style issues.' }
+    Write-Host 'Checking layer dependencies, module boundaries and template conventions'
     & go run ./hack/quality
     if ($LASTEXITCODE -ne 0) { throw 'Template convention check failed.' }
     & go vet ./...
     if ($LASTEXITCODE -ne 0) { throw 'go vet failed.' }
+    Write-Host 'Running Go tests including route and OpenAPI contract checks'
     & go test ./...
     if ($LASTEXITCODE -ne 0) { throw 'go test failed.' }
     & go build -o bin/backend-template-go.exe .

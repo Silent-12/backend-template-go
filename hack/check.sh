@@ -73,7 +73,9 @@ done
 set -- "$@" ./...
 "$revive" "$@"
 
+echo 'Checking layer dependencies, module boundaries and template conventions'
 go run ./hack/quality
 go vet ./...
+echo 'Running Go tests including route and OpenAPI contract checks'
 go test ./...
 go build -o bin/backend-template-go .

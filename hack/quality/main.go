@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"runtime/debug"
 	"strconv"
 	"strings"
 )
@@ -16,6 +17,11 @@ import (
 // main 只读扫描仓库中的 Go 文件并输出模板约定问题。
 // 隐藏目录、构建产物和测试数据目录不参与扫描；解析或约定检查失败时以非零状态退出。
 func main() {
+	info, ok := debug.ReadBuildInfo()
+	if !ok || info.Main.Path == "" {
+		fmt.Fprintln(os.Stderr, "无法识别当前模块，请从仓库根目录执行 go run ./hack/quality")
+		os.Exit(1)
+	}
 	failed := false
 	err := filepath.WalkDir(".", func(path string, entry fs.DirEntry, walkErr error) error {
 		if walkErr != nil {
@@ -30,7 +36,7 @@ func main() {
 		if !strings.HasSuffix(path, ".go") {
 			return nil
 		}
-		issues, err := checkFile(path)
+		issues, err := checkFile(path, info.Main.Path)
 		if err != nil {
 			return err
 		}
@@ -51,19 +57,63 @@ func main() {
 
 // checkFile 解析指定 Go 文件并返回模板约定问题，不修改文件。
 // 读取或语法解析失败时返回错误；路径会统一为斜杠形式供约定匹配。
-func checkFile(path string) ([]string, error) {
+func checkFile(path, module string) ([]string, error) {
 	files := token.NewFileSet()
 	file, err := parser.ParseFile(files, path, nil, parser.ParseComments)
 	if err != nil {
 		return nil, err
 	}
-	return checkAST(files, file, filepath.ToSlash(path)), nil
+	path = filepath.ToSlash(path)
+	issues := checkAST(files, file, path, module)
+	// gf pack 的产物没有标准生成标记，仅排除已知输出文件。
+	if !strings.HasSuffix(path, "_test.go") && !ast.IsGenerated(file) && path != "internal/packed/openapi.go" {
+		issues = append(issues, privateDocIssues(files, file)...)
+	}
+	return issues, nil
+}
+
+// privateDocIssues 逐项检查包级私有变量、函数和方法。局部声明和空白标识符不参与检查。
+func privateDocIssues(files *token.FileSet, file *ast.File) []string {
+	var issues []string
+	check := func(name *ast.Ident, doc *ast.CommentGroup) {
+		if name.Name == "_" || name.IsExported() {
+			return
+		}
+		for _, line := range strings.Split(doc.Text(), "\n") {
+			words := strings.Fields(line)
+			if len(words) >= 2 && words[0] == name.Name {
+				return
+			}
+		}
+		issues = append(issues, fmt.Sprintf("%s: 请在声明上方添加以 %s 开头的说明注释", files.Position(name.Pos()), name.Name))
+	}
+	for _, decl := range file.Decls {
+		switch d := decl.(type) {
+		case *ast.FuncDecl:
+			check(d.Name, d.Doc)
+		case *ast.GenDecl:
+			if d.Tok != token.VAR {
+				continue
+			}
+			for _, spec := range d.Specs {
+				value := spec.(*ast.ValueSpec)
+				doc := value.Doc
+				if !d.Lparen.IsValid() {
+					doc = d.Doc
+				}
+				for _, name := range value.Names {
+					check(name, doc)
+				}
+			}
+		}
+	}
+	return issues
 }
 
 // checkAST 根据当前文件的 AST 和导入来源检查 HTTP 客户端、数据库入口、ORM 写入及目录约定。
 // files 必须对应 file 的位置集合，path 使用仓库相对路径；返回包含位置的问题列表。
 // 检查只使用当前文件可确定的信息，无法替代跨文件的类型分析和代码审查。
-func checkAST(files *token.FileSet, file *ast.File, path string) []string {
+func checkAST(files *token.FileSet, file *ast.File, path, module string) []string {
 	var issues []string
 	report := func(node ast.Node, message string) {
 		issues = append(issues, fmt.Sprintf("%s: %s", files.Position(node.Pos()), message))
@@ -86,6 +136,11 @@ func checkAST(files *token.FileSet, file *ast.File, path string) []string {
 			report(item, "禁止点导入，以免隐藏 HTTP 客户端和其他依赖的来源")
 		}
 		imports[alias] = name
+		if local, ok := strings.CutPrefix(name, module+"/"); ok && !strings.HasSuffix(path, "_test.go") {
+			if reason := dependencyIssue(path, local); reason != "" {
+				report(item, reason+"，违规导入 "+name)
+			}
+		}
 	}
 	if strings.Contains(path, "/logic/") {
 		report(file, "业务实现必须位于 internal/service，不能新增 logic 目录")
@@ -121,6 +176,10 @@ func checkAST(files *token.FileSet, file *ast.File, path string) []string {
 			return true
 		}
 		pkg, name := imports[identifier.Name], selector.Sel.Name
+		if pkg == "github.com/gogf/gf/v2/net/ghttp" && name == "Request" && !strings.HasSuffix(path, "_test.go") &&
+			(strings.HasPrefix(path, "internal/service/") || strings.HasPrefix(path, "internal/repository/")) {
+			report(node, "Service 和 Repository 不得使用 ghttp.Request，请传递 context.Context 和业务参数")
+		}
 		if pkg == "net/http" {
 			switch name {
 			case "Client", "DefaultClient", "DefaultTransport", "Get", "Head", "Post", "PostForm", "NewRequest", "NewRequestWithContext":

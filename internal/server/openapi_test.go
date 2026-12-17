@@ -71,6 +71,54 @@ func (s apiSpec) describedField(schema apiSchema, path string) bool {
 	return s.resolve(schema).Description != ""
 }
 
+type routeKey struct {
+	method string
+	path   string
+}
+
+// contractIssues 双向比对应用路由和文档操作，忽略 Path Item 的非方法字段。
+func contractIssues(routes map[routeKey]bool, spec apiSpec) []string {
+	var issues []string
+	for key := range routes {
+		op, ok := spec.Paths[key.path][key.method]
+		if !ok || op.Summary == "" || op.Description == "" || len(op.Tags) == 0 || len(op.Responses) == 0 {
+			issues = append(issues, "missing or incomplete OpenAPI operation: "+key.method+" "+key.path)
+		}
+	}
+	for path, item := range spec.Paths {
+		for method := range item {
+			switch method {
+			case "get", "put", "post", "delete", "options", "head", "patch", "trace":
+				if !routes[routeKey{method, path}] {
+					issues = append(issues, "OpenAPI operation has no registered route: "+method+" "+path)
+				}
+			}
+		}
+	}
+	return issues
+}
+
+func TestContractIssues(t *testing.T) {
+	var spec apiSpec
+	if err := json.Unmarshal([]byte(`{"paths":{"/items":{"get":{"summary":"items","description":"list","tags":["items"],"responses":{"200":{}}}}}}`), &spec); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name   string
+		routes map[routeKey]bool
+		want   int
+	}{
+		{"match", map[routeKey]bool{{"get", "/items"}: true}, 0},
+		{"stale operation", nil, 1},
+		{"undocumented route", map[routeKey]bool{{"get", "/items"}: true, {"get", "/other"}: true}, 1},
+		{"wrong method", map[routeKey]bool{{"post", "/items"}: true}, 2},
+	} {
+		if issues := contractIssues(tc.routes, spec); len(issues) != tc.want {
+			t.Errorf("%s: want %d issues, got %v", tc.name, tc.want, issues)
+		}
+	}
+}
+
 func TestKnife4xDocumentsApplicationRoutes(t *testing.T) {
 	for _, prefix := range []string{"backend", "", "services/example"} {
 		t.Run("prefix="+prefix, func(t *testing.T) {
@@ -89,6 +137,7 @@ func TestKnife4xDocumentsApplicationRoutes(t *testing.T) {
 			if err = json.Unmarshal(body, &spec); err != nil {
 				t.Fatal(err)
 			}
+			routes := make(map[routeKey]bool)
 			for _, route := range app.Server.GetRoutes() {
 				if !route.IsServiceHandler || c.IsDocumentationPath(route.Route) {
 					continue
@@ -96,10 +145,10 @@ func TestKnife4xDocumentsApplicationRoutes(t *testing.T) {
 				if !strings.HasPrefix(route.Route, c.V1Path()+"/") || !route.Handler.Info.IsStrictRoute {
 					t.Errorf("application route bypasses the GoFrame v1 group: %s %s", route.Method, route.Route)
 				}
-				op, ok := spec.Paths[route.Route][strings.ToLower(route.Method)]
-				if !ok || op.Summary == "" || op.Description == "" || len(op.Tags) == 0 {
-					t.Errorf("application route is missing or incomplete in OpenAPI: %s %s", route.Method, route.Route)
-				}
+				routes[routeKey{strings.ToLower(route.Method), route.Route}] = true
+			}
+			for _, issue := range contractIssues(routes, spec) {
+				t.Error(issue)
 			}
 
 			for _, endpoint := range []struct {
