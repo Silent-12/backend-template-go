@@ -1,6 +1,6 @@
 ---
 name: commit-msg
-description: Generate a single-line Chinese commit message based on Conventional Commits by reading the project's git staged area, then execute the commit locally. Use when the user asks for a commit message, says "msg", "commit msg", "写提交信息", or wants one-line text that covers all staged changes. Output should follow standard Conventional Commits and summarize all staged changes in one line.
+description: When asked to generate a Git commit message (including "msg" in Git context) or commit staged changes, summarize the index in one Chinese Conventional Commit title and commit locally by default. Preview or message-only requests never commit. Discussions of commit policy do not trigger this skill.
 ---
 
 # Commit Message 生成规范
@@ -17,7 +17,7 @@ description: Generate a single-line Chinese commit message based on Conventional
 
 ## 触发场景
 
-当用户提及以下任一情况时使用本 skill：
+仅当用户请求执行以下任务时使用本技能。讨论提交策略、修改技能或编写改动说明均不触发提交。
 
 - 要写 commit message、提交信息
 - 说「msg」且语境是 git 提交
@@ -36,7 +36,7 @@ description: Generate a single-line Chinese commit message based on Conventional
 
 生成 commit message 后，默认自动执行 `git commit -m "<message>"` 将改动提交到本地仓库。提交完成后输出提交结果。
 
-除非用户明确要求「只生成不提交」或「预览」，才仅展示 message 而不执行提交。
+用户要求预览、只生成或不提交时，仅展示标题，跳过提交步骤。生成提交信息的授权仅覆盖已暂存内容，不自动暂存其他改动，不推送或部署。
 
 ## 执行步骤
 
@@ -61,7 +61,7 @@ git diff --cached
 若暂存区为空：
 
 - 不要编造 message。
-- 明确说明当前没有 staged changes，无法基于提交区生成准确的一行 commit message。
+- 明确说明当前没有 staged changes，停止流程，不创建空提交。
 
 ### 3. 归纳这次提交的主语义
 
@@ -82,7 +82,7 @@ git diff --cached
 或
 
 ```text
-<scope>: <subject>
+<type>: <subject>
 ```
 
 注意：
@@ -103,7 +103,7 @@ git diff --cached
 
 ### 6. 执行本地提交
 
-生成 message 后，立即执行本地提交，**禁止推送远程**：
+仅在暂存区非空且用户未要求预览、只生成或不提交时执行本地提交，**禁止推送远程**。
 
 ```bash
 git commit -m "<生成的 commit message>"
@@ -187,7 +187,7 @@ scope 为可选。例如：
 
 - 仍然给出一个尽量诚实的一行 message
 - 不要假装这些改动只有一个很具体的目的
-- 可使用较宽的概括，如 `chore(auth,ui): clean up styles, types and docs`
+- 可使用较宽的概括，如 `chore(auth,ui): 整理样式、类型与文档`
 
 ## 安全规则
 

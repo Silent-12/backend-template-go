@@ -71,8 +71,8 @@ git ls-files --others --exclude-standard   # untracked 新文件清单，diff �
 
 规范以项目自身文档为准，审查前先收集：
 
-- 项目根目录的 `CLAUDE.md`、`AGENTS.md.md`、`README` 等主文档。
-- 项目内的 rules/skills 目录（如 `.agents/rules/`、`.claude/rules/`）。
+- 项目根目录的 `AGENTS.md`、`CLAUDE.md`、`README` 等主文档。
+- 根据 `AGENTS.md` 的任务索引和变更影响范围读取相关规则与技能（如 `.agents/rules/`、`.claude/rules/`）。
 - 代码风格工具配置（lint/formatter），仅用于判断哪些项工具已强制覆盖，这些项不必人工审查。
 
 项目中没有文档化规范的方面，**不得**从个人偏好或外部惯例出发挑毛病；这些方面只按通用风险原则（见审查重点）审查。
