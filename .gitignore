@@ -1,6 +1,9 @@
 !.env
 !.env.*
 /bin/
+/backend-template-go
+/backend-template-go-linux-amd64
+*.test
 logs/
 *.out
 coverage.*
